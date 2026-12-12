@@ -80,8 +80,7 @@ def me():
     return jsonify({"user": serialize_user(current_user())})
 
 
-def serialize_event(event: Event) -> dict:
-    inventory = db.session.get(Inventory, event.id)
+def serialize_event(event: Event, available_quantity: int | None) -> dict:
     return {
         "id": event.id,
         "name": event.name,
@@ -90,22 +89,37 @@ def serialize_event(event: Event) -> dict:
         "location": event.location,
         "description": event.description,
         "price": float(event.price),
-        "availability": inventory.available_quantity if inventory else 0,
+        "availability": available_quantity if available_quantity is not None else 0,
     }
 
 
 @api.get("/events")
 def get_events():
-    events = db.session.query(Event).filter_by(status="PUBLISHED").order_by(Event.starts_at.asc()).all()
-    return jsonify([serialize_event(event) for event in events])
+    events = (
+        db.session.query(Event, Inventory.available_quantity)
+        .outerjoin(Inventory, Inventory.event_id == Event.id)
+        .filter(Event.status == "PUBLISHED")
+        .order_by(Event.starts_at.asc())
+        .all()
+    )
+    return jsonify([
+        serialize_event(event, available_quantity)
+        for event, available_quantity in events
+    ])
 
 
 @api.get("/events/<int:event_id>")
 def get_event(event_id: int):
-    event = db.session.get(Event, event_id)
-    if not event or event.status != "PUBLISHED":
+    event_row = (
+        db.session.query(Event, Inventory.available_quantity)
+        .outerjoin(Inventory, Inventory.event_id == Event.id)
+        .filter(Event.id == event_id, Event.status == "PUBLISHED")
+        .one_or_none()
+    )
+    if not event_row:
         return jsonify({"error": "Event not found"}), 404
-    return jsonify(serialize_event(event))
+    event, available_quantity = event_row
+    return jsonify(serialize_event(event, available_quantity))
 
 
 @api.post("/reservations")
