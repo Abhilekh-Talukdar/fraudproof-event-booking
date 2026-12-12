@@ -185,6 +185,11 @@ npm start
 
 ---
 
+## Health & Readiness Probes
+
+- `GET /healthz` is a liveness check and confirms the Flask process is running.
+- `GET /readyz` executes a lightweight database query and returns `503 Service Unavailable` when the database cannot be reached. Use it as the deployment readiness check; database error details are not exposed in the response.
+
 ## Automated Test Suite
 
 Run the full pytest suite:
