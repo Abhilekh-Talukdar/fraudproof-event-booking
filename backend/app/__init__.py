@@ -2,6 +2,7 @@ from flask import Flask, jsonify, cli
 from flask_cors import CORS
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import text
 import click
 
 from .config import Config
@@ -119,6 +120,23 @@ def create_app(config_object: type[Config] = Config) -> Flask:
 
     @app.get("/healthz")
     def healthz():
+        """Liveness probe: the Flask process is running."""
         return jsonify({"status": "ok"})
+
+    @app.get("/readyz")
+    def readyz():
+        """Readiness probe: required database access is currently available."""
+        try:
+            db.session.execute(text("SELECT 1"))
+        except Exception:
+            db.session.rollback()
+            return jsonify({
+                "status": "not_ready",
+                "checks": {"database": "unavailable"},
+            }), 503
+        return jsonify({
+            "status": "ready",
+            "checks": {"database": "ok"},
+        })
 
     return app
